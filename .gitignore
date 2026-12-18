@@ -1,0 +1,17 @@
+# Python cache
+__pycache__/
+*.py[cod]
+*$py.class
+
+# Local runtime state & logs (keep personal progress private)
+data/state.json
+data/state.json.bak
+data/inbox_events.json
+data/*.log
+
+# Unused backup images & temporary files
+assets/yermu_avatar_orig.png
+assets/yermu_base_avatar.png
+assets/_*_tmp.png
+.DS_Store
+Thumbs.db
