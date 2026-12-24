@@ -3,7 +3,7 @@ from datetime import datetime
 import tkinter as tk
 from tkinter import filedialog, messagebox, ttk
 
-from core import cycle
+from core import cycle, recommender
 from .dialogs import GameEditorDialog, SettingsDialog, TaskEditorDialog
 from .theme import (
     COLORS,
@@ -32,6 +32,7 @@ class MainWindow:
         self.root = root
         self.controller = controller
         self.filter_mode = "all"
+        self.sort_by_recommend = True
         self._filter_buttons: dict[str, tk.Button] = {}
         self._collapsed_games: set[str] = set()
         self._avatar_photo = load_avatar_photo(48)
@@ -83,6 +84,7 @@ class MainWindow:
 
         self._build_top_header()
         self._build_controls_and_filters()
+        self._build_recommend_strip()
         self._build_backdrop_canvas()
         self._build_status_bar()
         apply_dark_titlebar(self.root)
@@ -210,6 +212,7 @@ class MainWindow:
             ("daily", "日常"),
             ("weekly", "周常"),
             ("event", "活动"),
+            ("story", "主线"),
         )
         for key, label in filters:
             btn = make_button(
@@ -230,10 +233,21 @@ class MainWindow:
             command=self.controller.toggle_scanlines,
             variant="ghost",
             font=FONTS["mono_tiny"],
-            padx=6,
+            padx=5,
             pady=3,
         )
         self.moire_btn.pack(side="right")
+
+        self.sort_btn = make_button(
+            bar,
+            "★ 推荐序",
+            command=self._toggle_sort_mode,
+            variant="secondary",
+            font=FONTS["tiny"],
+            padx=6,
+            pady=3,
+        )
+        self.sort_btn.pack(side="right", padx=(0, 4))
 
         make_button(
             bar, "⚙ 设置", command=self._open_settings, variant="secondary", font=FONTS["tiny"], padx=7, pady=3
@@ -250,6 +264,56 @@ class MainWindow:
         make_button(
             bar, "+ 游戏", command=self._add_game, variant="primary", font=FONTS["tiny"], padx=8, pady=3
         ).pack(side="right", padx=(0, 4))
+
+    def _build_recommend_strip(self):
+        """Compact Digital-Sea-Roaming pixel strip showing today's #1 priority game & reasons."""
+        outer = tk.Frame(
+            self._body,
+            bg=COLORS["border_strong"],
+            padx=2,
+            pady=2,
+        )
+        outer.pack(fill="x", padx=12, pady=(0, 6))
+
+        strip = tk.Frame(outer, bg="#FDF9FF", padx=10, pady=5)
+        strip.pack(fill="x")
+
+        self.rec_badge = make_badge(strip, "★ 今日首推", COLORS["magenta"], COLORS["magenta_dark"])
+        self.rec_badge.pack(side="left")
+
+        self.rec_game_lbl = tk.Label(
+            strip,
+            text="正在分析今日最该玩哪款游戏...",
+            bg="#FDF9FF",
+            fg=COLORS["text"],
+            font=FONTS["small_bold"],
+            anchor="w",
+        )
+        self.rec_game_lbl.pack(side="left", padx=(8, 6))
+
+        self.rec_reason_lbl = tk.Label(
+            strip,
+            text="",
+            bg="#FDF9FF",
+            fg=COLORS["text_muted"],
+            font=FONTS["small"],
+            anchor="w",
+        )
+        self.rec_reason_lbl.pack(side="left", fill="x", expand=True)
+
+        self.rec_next_lbl = tk.Label(
+            strip,
+            text="",
+            bg="#FDF9FF",
+            fg=COLORS["violet"],
+            font=FONTS["mono_tiny"],
+            anchor="e",
+        )
+        self.rec_next_lbl.pack(side="right", padx=(8, 0))
+
+    def _toggle_sort_mode(self):
+        self.sort_by_recommend = not self.sort_by_recommend
+        self.refresh()
 
     def _build_backdrop_canvas(self):
         wrap = tk.Frame(self._body, bg=COLORS["border_strong"], padx=2, pady=2)
@@ -460,6 +524,8 @@ class MainWindow:
                 extra.append(f"周常 {counts['weekly']} 项")
             if counts["event"]:
                 extra.append(f"活动 {counts['event']} 项")
+            if counts.get("story"):
+                extra.append(f"主线 {counts['story']} 项")
             tail = f"（另外还有 {'、'.join(extra)} 哦）" if extra else ""
             self.greeting_lbl.configure(
                 text=f"鉴定师在不在~ 曳尔沐提醒你：今天还有 {counts['daily']} 项日常没清完呢！{tail}",
@@ -471,10 +537,50 @@ class MainWindow:
                 parts.append(f"周常 {counts['weekly']} 项")
             if counts["event"]:
                 parts.append(f"活动 {counts['event']} 项")
+            if counts.get("story"):
+                parts.append(f"主线 {counts['story']} 项")
             self.greeting_lbl.configure(
                 text=f"今天日常都打完啦，赞！曳尔沐顺手提醒你：还有 {'、'.join(parts)} 挂着，抽空清掉哦~",
                 fg=COLORS["text"],
             )
+
+        # Update today's priority recommendation strip
+        recs = recommender.recommend_games(self.controller.state, now)
+        actionable = [r for r in recs if r.score > 0]
+        self.sort_btn.configure(
+            text="★ 推荐序" if self.sort_by_recommend else "≡ 原顺序",
+            fg=COLORS["violet"] if self.sort_by_recommend else COLORS["text_muted"],
+        )
+        if actionable:
+            top = actionable[0]
+            if top.level == "urgent":
+                self.rec_badge.configure(
+                    text="[🔥 紧急首推]", fg="#FFFFFF", bg=COLORS["magenta"], highlightbackground=COLORS["magenta"]
+                )
+            elif top.level == "high":
+                self.rec_badge.configure(
+                    text="[★ 今日首推]", fg=COLORS["magenta"], bg=COLORS["magenta_dark"], highlightbackground=COLORS["magenta"]
+                )
+            else:
+                self.rec_badge.configure(
+                    text="[★ 建议先玩]", fg=COLORS["violet"], bg=COLORS["violet_soft"], highlightbackground=COLORS["violet"]
+                )
+            self.rec_game_lbl.configure(text=f"《{top.game_name}》", fg=COLORS["text"])
+            reason_summary = " · ".join(top.reasons[:2])
+            self.rec_reason_lbl.configure(text=reason_summary)
+            runners = actionable[1:3]
+            if runners:
+                next_txt = "  ".join(f"#{idx} {r.game_name}" for idx, r in enumerate(runners, 2))
+                self.rec_next_lbl.configure(text=f"其次: {next_txt}")
+            else:
+                self.rec_next_lbl.configure(text="")
+        else:
+            self.rec_badge.configure(
+                text="[✔ 今日全清]", fg=COLORS["success"], bg=COLORS["success_soft"], highlightbackground=COLORS["success"]
+            )
+            self.rec_game_lbl.configure(text="全部二游待办已清完！", fg=COLORS["success"])
+            self.rec_reason_lbl.configure(text="活动、周常、日常和版本主线都没有欠账，安心摸鱼~")
+            self.rec_next_lbl.configure(text="")
 
         if running_names:
             self.status_left.configure(
@@ -566,6 +672,11 @@ class MainWindow:
         running_ids = self.controller.monitor.running_game_ids
 
         card_snapshots = []
+        recs = recommender.recommend_games(self.controller.state, now)
+        rec_rank_map = {
+            r.game_id: (rank, r)
+            for rank, r in enumerate([x for x in recs if x.score > 0], 1)
+        }
         with self.controller.state.lock:
             scanlines = self.controller.state.settings.enable_scanlines
             bg_img = self.controller.state.settings.background_image
@@ -582,7 +693,7 @@ class MainWindow:
                         pending_in_game += 1
                     if self.filter_mode == "pending" and (done or skipped or not game.enabled):
                         continue
-                    if self.filter_mode in ("daily", "weekly", "event") and task.type != self.filter_mode:
+                    if self.filter_mode in ("daily", "weekly", "event", "story") and task.type != self.filter_mode:
                         continue
                     status = cycle.deadline_status(game, task, now)
                     weekly_hrs = cycle.weekly_remaining_hours(game, now) if task.type == "weekly" else None
@@ -601,6 +712,7 @@ class MainWindow:
                 if self.filter_mode != "all" and not tasks_to_show:
                     continue
 
+                rec_info = rec_rank_map.get(game.id)
                 card_snapshots.append(
                     {
                         "index": idx,
@@ -615,9 +727,20 @@ class MainWindow:
                         "weekly_reset_time": game.weekly_reset_time,
                         "process_names": list(game.process_names),
                         "pending_count": pending_in_game,
+                        "rec_rank": rec_info[0] if rec_info else None,
+                        "rec_level": rec_info[1].level if rec_info else "clear",
+                        "rec_reason": rec_info[1].reasons[0] if (rec_info and rec_info[1].reasons) else "",
                         "tasks": tasks_to_show,
                     }
                 )
+
+        if self.sort_by_recommend:
+            card_snapshots.sort(
+                key=lambda c: (
+                    c["rec_rank"] if c["rec_rank"] is not None else 999,
+                    c["index"],
+                )
+            )
 
         self._last_snapshots = card_snapshots
         self._last_has_games = has_games
@@ -750,13 +873,16 @@ class MainWindow:
                 tip = f"! 剩{hrs}h" if hrs < 48 else f"! 剩{hrs // 24}天"
             rx, b = self._draw_badge_right(cv, rx, cy, tip, COLORS["warning"], COLORS["warning_soft"])
             ids.extend(b)
-        elif task_type == "event" and deadline:
+        elif task_type in ("event", "story") and deadline:
             rx, b = self._draw_badge_right(
                 cv, rx, cy, f"DDL {deadline.replace('T', ' ')[5:10]}", COLORS["text_muted"], "#FFFFFF"
             )
             ids.extend(b)
         elif task_type == "event":
             rx, b = self._draw_badge_right(cv, rx, cy, "进行中", COLORS["magenta"], COLORS["magenta_dark"])
+            ids.extend(b)
+        elif task_type == "story":
+            rx, b = self._draw_badge_right(cv, rx, cy, "版本主线", COLORS["story"], COLORS["story_soft"])
             ids.extend(b)
 
         t_lbl, b_fg, b_bg = TASK_TYPE_META.get(
@@ -817,13 +943,27 @@ class MainWindow:
         if is_running:
             cv.create_rectangle(badge_x, cy - 9, badge_x + 56, cy + 9, fill="#FFFFFF", outline=COLORS["success"], width=1)
             cv.create_text(badge_x + 28, cy, text="[● LIVE]", fill=COLORS["success"], font=FONTS["mono_tiny"])
+            badge_x += 62
         elif not game["enabled"]:
             cv.create_rectangle(badge_x, cy - 9, badge_x + 62, cy + 9, fill="#FFFFFF", outline=COLORS["text_dim"], width=1)
             cv.create_text(badge_x + 31, cy, text="[OFFLINE]", fill=COLORS["text_muted"], font=FONTS["mono_tiny"])
+            badge_x += 68
         elif skipped:
             cv.create_rectangle(badge_x, cy - 9, badge_x + 64, cy + 9, fill=COLORS["warning_soft"], outline=COLORS["warning"], width=1)
             cv.create_text(badge_x + 32, cy, text="[今日请假]", fill=COLORS["warning"], font=FONTS["mono_tiny"])
-        elif collapsed:
+            badge_x += 70
+
+        rec_rank = game.get("rec_rank")
+        if rec_rank == 1 and game["enabled"] and not skipped:
+            cv.create_rectangle(badge_x, cy - 9, badge_x + 76, cy + 9, fill=COLORS["magenta"], outline="#FFFFFF", width=1)
+            cv.create_text(badge_x + 38, cy, text="★ 今日首推", fill="#FFFFFF", font=FONTS["tiny"])
+            badge_x += 82
+        elif rec_rank == 2 and game["enabled"] and not skipped:
+            cv.create_rectangle(badge_x, cy - 9, badge_x + 56, cy + 9, fill="#FFFFFF", outline=COLORS["violet"], width=1)
+            cv.create_text(badge_x + 28, cy, text="[推荐 #2]", fill=COLORS["violet"], font=FONTS["mono_tiny"])
+            badge_x += 62
+
+        if collapsed and game["enabled"] and not skipped:
             if game["pending_count"] > 0:
                 txt = f"[{game['pending_count']} 待办]"
                 cv.create_rectangle(badge_x, cy - 9, badge_x + 58, cy + 9, fill=COLORS["magenta_dark"], outline=COLORS["magenta"], width=1)
@@ -844,6 +984,10 @@ class MainWindow:
         rx = self._draw_pill_btn(
             cv, rx, cy, "+任务", COLORS["violet"], "#FFFFFF", COLORS["violet"],
             lambda game_id=gid: self._add_task(game_id, default_type="daily"), f"task_{gid}"
+        )
+        rx = self._draw_pill_btn(
+            cv, rx, cy, "+主线", "#FFFFFF", COLORS["story"], COLORS["story"],
+            lambda game_id=gid: self._add_task(game_id, default_type="story"), f"st_{gid}"
         )
         rx = self._draw_pill_btn(
             cv, rx, cy, "+活动", "#FFFFFF", COLORS["magenta"], COLORS["magenta"],

@@ -228,7 +228,7 @@ class GameReminderApp:
         else:
             tip = (
                 f"曳尔沐提醒你：还有 {total} 项游戏待办没清完哦！"
-                f"（日常 {counts['daily']} / 周常 {counts['weekly']} / 活动 {counts['event']}）"
+                f"（日常 {counts['daily']} / 周常 {counts['weekly']} / 活动 {counts['event']} / 主线 {counts.get('story', 0)}）"
             )
         return total, tip
 
@@ -581,6 +581,12 @@ class GameReminderApp:
         snapshots = _build_popup_snapshots(demo_game, demo_game.tasks, now)
         preview_key = "__preview__"
         self._close_popup_for_game(preview_key)
+        logging.info(
+            "展示退出弹窗：%s（已玩 %.2f 分钟，待办 %d 项）",
+            game_name,
+            played_minutes,
+            len(snapshots),
+        )
         popup = ExitPromptPopup(
             self.root,
             game_id=preview_key,
@@ -609,6 +615,12 @@ class GameReminderApp:
                 return
             game_name = game.name
             snapshots = _build_popup_snapshots(game, pending, now)
+        logging.info(
+            "展示退出弹窗：%s（已玩 %.2f 分钟，待办 %d 项）",
+            game_name,
+            played_minutes,
+            len(snapshots),
+        )
         popup = ExitPromptPopup(
             self.root,
             game_id=game_id,

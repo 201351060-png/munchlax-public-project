@@ -4,6 +4,8 @@ from datetime import datetime, time, timedelta
 from .cycle import deadline_status, pending_tasks
 
 REMINDER_WINDOW = timedelta(minutes=15)
+_TASK_LABELS = {"daily": "日常", "weekly": "周常", "event": "活动", "story": "主线"}
+_STATUS_LABELS = {"soon": "将截止", "expired": "已过期"}
 
 
 def build_notification(state, now, *, manual=False):
@@ -16,10 +18,10 @@ def build_notification(state, now, *, manual=False):
             for task in pending_tasks(state, game, now):
                 status = deadline_status(game, task, now)
                 if manual or task.type == "daily" or status == "soon" or (task.type == "event" and not task.deadline):
+                    label = _TASK_LABELS[task.type]
                     if status:
-                        label = {"soon": "将截止", "expired": "已过期"}[status]
-                    else:
-                        label = {"daily": "日常", "weekly": "周常", "event": "活动"}[task.type]
+                        status_label = _STATUS_LABELS[status]
+                        label = f"{label}·{status_label}" if task.type == "story" else status_label
                     items.append(f"{task.name}（{label}）")
             if items:
                 total += len(items)

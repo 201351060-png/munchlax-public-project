@@ -5,7 +5,7 @@ import os
 import tkinter as tk
 from tkinter import ttk
 
-from core import cycle
+from core import cycle, recommender
 from .theme import (
     COLORS,
     FONTS,
@@ -320,6 +320,11 @@ class FloatingWidget(tk.Toplevel):
                     (game.id, game.name, game.id in running_ids, cycle.daily_countdown(game, now), rows)
                 )
 
+        recs = recommender.recommend_games(self.controller.state, now)
+        rec_order = {r.game_id: i for i, r in enumerate(recs)}
+        top_rec = next((r for r in recs if r.score > 0), None)
+        card_snapshots.sort(key=lambda item: rec_order.get(item[0], 999))
+
         cv = self.canvas
         w = max(280, cv.winfo_width() or 308)
         h = max(240, cv.winfo_height() or 305)
@@ -407,7 +412,10 @@ class FloatingWidget(tk.Toplevel):
                 bg=COLORS["magenta_dark"],
                 highlightbackground=COLORS["magenta"],
             )
-            self.footer_lbl.configure(text=f"曳尔沐提醒：日常 {done_daily}/{total_daily}")
+            if top_rec is not None:
+                self.footer_lbl.configure(text=f"★首推:《{top_rec.game_name}》 日常 {done_daily}/{total_daily}")
+            else:
+                self.footer_lbl.configure(text=f"曳尔沐提醒：日常 {done_daily}/{total_daily}")
         else:
             self.count_badge.configure(
                 text="[ALL CLEAR]",

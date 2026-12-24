@@ -2,7 +2,7 @@
 from datetime import date, datetime, time, timedelta
 from math import ceil
 
-from .models import AppState, GameConfig, TaskItem
+from .models import AppState, DEADLINE_TASK_TYPES, GameConfig, TASK_TYPES, TaskItem
 
 DAY = timedelta(days=1)
 
@@ -34,13 +34,17 @@ def daily_countdown(game, now):
     return f"{hours}小时{minutes:02d}分"
 
 
+def daily_remaining_hours(game, now):
+    return (_boundary(game, now, False) + DAY - now).total_seconds() / 3600
+
+
 def weekly_remaining_hours(game, now):
     return (_boundary(game, now, True) + DAY * 7 - now).total_seconds() / 3600
 
 
 def task_cycle_key(game: GameConfig, task: TaskItem, now: datetime) -> str:
-    if task.type == "event":
-        return "event"
+    if task.type in DEADLINE_TASK_TYPES:
+        return task.type
     return (weekly_cycle_key if task.type == "weekly" else daily_cycle_key)(game, now)
 
 
@@ -49,14 +53,18 @@ def is_completed(state, game, task, now):
     return task_cycle_key(game, task, now) in keys
 
 
+def deadline_remaining(task, now):
+    if task.type in DEADLINE_TASK_TYPES and task.deadline:
+        return datetime.fromisoformat(task.deadline) - now
+    return None
+
+
 def deadline_status(game, task, now):
-    """Return 'soon', 'expired' or None. At the event deadline the event has ended."""
+    """Return 'soon', 'expired' or None. The deadline itself counts as expired."""
     if task.type == "weekly" and weekly_remaining_hours(game, now) <= 48:
         return "soon"
-    if task.type == "event":
-        if not task.deadline:
-            return None
-        remaining = datetime.fromisoformat(task.deadline) - now
+    remaining = deadline_remaining(task, now)
+    if remaining is not None:
         if remaining <= timedelta(0):
             return "expired"
         if remaining <= DAY * 3:
@@ -75,7 +83,7 @@ def pending_tasks(state, game, now):
 
 
 def pending_counts(state, now):
-    counts = dict.fromkeys(("daily", "weekly", "event"), 0)
+    counts = dict.fromkeys(TASK_TYPES, 0)
     with state.lock:
         for game in state.games:
             for task in pending_tasks(state, game, now):

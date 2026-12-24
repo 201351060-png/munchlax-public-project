@@ -1,5 +1,7 @@
 """Pure-white Y2K ELYMS portrait alert popup triggered when a game session ends."""
+import ctypes
 from dataclasses import dataclass
+import os
 import tkinter as tk
 
 from .theme import (
@@ -114,10 +116,16 @@ class ExitPromptPopup(tk.Toplevel):
 
         has_daily = any(s.type == "daily" for s in self.task_snapshots)
         has_event = any(s.type == "event" for s in self.task_snapshots)
-        if has_daily and has_event:
-            question = f"唔嗯…鉴定师刚退《{game_name}》吧？曳尔沐提醒你，日常和活动打完了没呀~"
+        has_story = any(s.type == "story" for s in self.task_snapshots)
+        if has_daily and (has_event or has_story):
+            tail_kind = "活动和主线" if (has_event and has_story) else ("活动" if has_event else "版本主线")
+            question = f"唔嗯…鉴定师刚退《{game_name}》吧？曳尔沐提醒你，日常和{tail_kind}打完了没呀~"
+        elif has_event and has_story:
+            question = f"刚关掉《{game_name}》呢~ 曳尔沐提醒你，限时活动和当前版本主线推完了吗？"
         elif has_event and not has_daily:
             question = f"刚关掉《{game_name}》呢~ 曳尔沐提醒你，这些限时活动打完了吗？"
+        elif has_story and not has_daily:
+            question = f"刚退《{game_name}》呀~ 曳尔沐提醒你，当前版本主线推完了吗？"
         else:
             question = f"接通！刚玩完《{game_name}》，曳尔沐提醒你——今天的日常清完了吗？"
 
@@ -153,7 +161,7 @@ class ExitPromptPopup(tk.Toplevel):
         )
         list_frame.pack(fill="x", pady=(0, 12))
 
-        display_tasks = self.task_snapshots[:6]
+        display_tasks = self.task_snapshots[:8]
         for snap in display_tasks:
             init_val = snap.type == "daily"
             self._checked_map[snap.id] = init_val
@@ -257,9 +265,29 @@ class ExitPromptPopup(tk.Toplevel):
 
         self.update_idletasks()
         self._place_bottom_right()
+        self._force_topmost()
+        # Re-assert topmost shortly after fullscreen games release display control
+        self.after(350, self._force_topmost)
         self._reset_timer()
         self.bind("<Enter>", lambda _e: self._cancel_timer())
         self.bind("<Leave>", lambda _e: self._reset_timer())
+
+    def _force_topmost(self):
+        if not self.winfo_exists():
+            return
+        try:
+            self.deiconify()
+            self.attributes("-topmost", True)
+            self.lift()
+        except tk.TclError:
+            return
+        if os.name == "nt":
+            try:
+                hwnd = self.winfo_id()
+                # HWND_TOPMOST (-1), SWP_NOMOVE|SWP_NOSIZE|SWP_NOACTIVATE|SWP_SHOWWINDOW (0x0053)
+                ctypes.windll.user32.SetWindowPos(hwnd, -1, 0, 0, 0, 0, 0x0053)
+            except Exception:
+                pass
 
     def _place_bottom_right(self):
         w = max(390, self.winfo_reqwidth())

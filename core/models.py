@@ -6,6 +6,9 @@ import re
 from threading import RLock
 from uuid import uuid4
 
+TASK_TYPES = ("daily", "weekly", "event", "story")
+DEADLINE_TASK_TYPES = ("event", "story")
+
 
 def _id():
     return uuid4().hex
@@ -35,11 +38,11 @@ class TaskItem:
 
     def __post_init__(self):
         _identity(self.id, self.name)
-        if self.type not in ("daily", "weekly", "event"):
+        if self.type not in TASK_TYPES:
             raise ValueError("Unknown task type")
-        if self.type == "event" and self.deadline is not None:
+        if self.type in DEADLINE_TASK_TYPES and self.deadline is not None:
             if not isinstance(self.deadline, str) or len(self.deadline) < 16:
-                raise ValueError("Events require a local ISO deadline with time")
+                raise ValueError("Use a local ISO deadline with time")
             if datetime.fromisoformat(self.deadline).tzinfo is not None:
                 raise ValueError("Use local wall time")
 

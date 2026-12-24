@@ -395,7 +395,7 @@ class TaskEditorDialog(tk.Toplevel):
     def __init__(self, parent, game_name: str, task: TaskItem | None = None, default_type: str = "daily"):
         super().__init__(parent)
         self.result: dict | None = None
-        title_kind = "活动" if (task is None and default_type == "event") else "任务"
+        title_kind = {"event": "活动", "story": "主线"}.get(default_type, "任务") if task is None else "任务"
         self.title(f"{'编辑' if task else '添加'}{title_kind} — {game_name}")
         self.configure(bg=COLORS["bg"])
         self.transient(parent)
@@ -407,7 +407,7 @@ class TaskEditorDialog(tk.Toplevel):
 
         self.name_var = tk.StringVar(value=task.name if task else "")
         self.type_var = tk.StringVar(value=task.type if task else default_type)
-        has_dl = True if task is None else bool(task.deadline)
+        has_dl = (default_type == "event") if task is None else bool(task.deadline)
         self.has_deadline_var = tk.BooleanVar(value=has_dl)
         default_dl = (
             task.deadline.replace("T", " ")[:16]
@@ -428,7 +428,12 @@ class TaskEditorDialog(tk.Toplevel):
         ).pack(fill="x")
         radio_row = tk.Frame(wrap, bg=COLORS["bg"])
         radio_row.pack(fill="x", pady=(6, 12))
-        for val, label in (("daily", "每日必做"), ("weekly", "每周必做"), ("event", "限时活动")):
+        for val, label in (
+            ("daily", "每日必做"),
+            ("weekly", "每周必做"),
+            ("event", "限时活动"),
+            ("story", "版本主线"),
+        ):
             tk.Radiobutton(
                 radio_row,
                 text=label,
@@ -444,12 +449,12 @@ class TaskEditorDialog(tk.Toplevel):
                 highlightthickness=0,
                 bd=0,
                 cursor="hand2",
-            ).pack(side="left", padx=(0, 14))
+            ).pack(side="left", padx=(0, 10))
 
         self.deadline_frame = tk.Frame(wrap, bg=COLORS["surface"], padx=12, pady=10)
         tk.Checkbutton(
             self.deadline_frame,
-            text="设置活动截止时间（填了会在最后 3 天自动标黄预警，不填则一直提醒直到勾完）",
+            text="设置活动/版本截止时间（填了会在最后 3 天自动标黄预警，不填则持续提醒直到勾完）",
             variable=self.has_deadline_var,
             command=self._toggle_deadline_input,
             bg=COLORS["surface"],
@@ -500,7 +505,7 @@ class TaskEditorDialog(tk.Toplevel):
         apply_dark_titlebar(self)
 
     def _toggle_deadline(self):
-        if self.type_var.get() == "event":
+        if self.type_var.get() in ("event", "story"):
             self.deadline_frame.pack(fill="x", pady=(0, 8))
         else:
             self.deadline_frame.pack_forget()
@@ -518,7 +523,7 @@ class TaskEditorDialog(tk.Toplevel):
             return
         t_type = self.type_var.get()
         deadline = None
-        if t_type == "event" and self.has_deadline_var.get():
+        if t_type in ("event", "story") and self.has_deadline_var.get():
             raw = self.deadline_var.get().strip().replace(" ", "T")
             try:
                 dt = datetime.fromisoformat(raw)

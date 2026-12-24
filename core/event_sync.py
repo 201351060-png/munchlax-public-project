@@ -7,7 +7,7 @@ from pathlib import Path
 from tempfile import NamedTemporaryFile
 
 from . import cycle
-from .models import AppState, GameConfig, TaskItem
+from .models import AppState, DEADLINE_TASK_TYPES, GameConfig, TASK_TYPES, TaskItem
 
 DEFAULT_INBOX_PATH = Path(__file__).resolve().parent.parent / "data" / "inbox_events.json"
 
@@ -82,7 +82,7 @@ def merge_events(
     *,
     skip_expired: bool = True,
 ) -> SyncResult:
-    """Safely merge incoming event items into matching games with deduplication."""
+    """Merge incoming tasks into matching games with deduplication by type and name."""
     added = 0
     updated = 0
     skipped = 0
@@ -97,7 +97,7 @@ def merge_events(
             raw_game = str(entry.get("game", "")).strip()
             raw_name = str(entry.get("name", "")).strip()
             raw_type = str(entry.get("type", "event") or "event").strip().casefold()
-            if not raw_game or not raw_name or raw_type not in ("daily", "weekly", "event"):
+            if not raw_game or not raw_name or raw_type not in TASK_TYPES:
                 skipped += 1
                 continue
 
@@ -109,7 +109,7 @@ def merge_events(
                 continue
 
             deadline = None
-            if raw_type == "event":
+            if raw_type in DEADLINE_TASK_TYPES:
                 try:
                     deadline = _normalize_deadline(entry.get("deadline"))
                 except ValueError:
@@ -131,7 +131,7 @@ def merge_events(
                 if cycle.is_completed(state, game, existing, now):
                     skipped += 1
                     continue
-                if raw_type == "event" and deadline is not None and existing.deadline != deadline:
+                if deadline is not None and existing.deadline != deadline:
                     existing.deadline = deadline
                     updated += 1
                 else:

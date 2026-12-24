@@ -60,6 +60,8 @@ COLORS = {
     "weekly_soft": "#F3EAFF",
     "event": "#E843C8",
     "event_soft": "#FFEAF9",
+    "story": "#EA6A00",
+    "story_soft": "#FFF3E0",
     "checkbox_bg": "#FFFFFF",
 }
 
@@ -96,6 +98,7 @@ TASK_TYPE_META = {
     "daily": ("DAILY", COLORS["cyan"], COLORS["cyan_dark"]),
     "weekly": ("WEEKLY", COLORS["violet"], COLORS["violet_soft"]),
     "event": ("EVENT", COLORS["magenta"], COLORS["magenta_dark"]),
+    "story": ("STORY", COLORS["story"], COLORS["story_soft"]),
 }
 
 GRADIENT_PRESETS = {

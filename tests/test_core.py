@@ -78,7 +78,7 @@ class CycleTests(Fixture):
         cycle.set_skipped(self.s, self.g, BASE)
         self.assertEqual(sum(cycle.pending_counts(self.s, T("2026-12-17T03:59")).values()), 0)
         self.assertEqual(cycle.pending_counts(self.s, T("2026-12-17T04:00")),
-                         {"daily": 1, "weekly": 1, "event": 1})
+                         {"daily": 1, "weekly": 1, "event": 1, "story": 0})
         self.g.enabled = False
         self.assertEqual(sum(cycle.pending_counts(self.s, BASE + timedelta(days=1)).values()), 0)
 
@@ -312,12 +312,12 @@ class MonitorTests(Fixture):
 
         backend = Mock(AccessDenied=Denied, NoSuchProcess=Gone)
         backend.process_iter.return_value = [Proc(Denied()), Proc(Gone()), Proc("game.exe")]
-        with patch("core.process_monitor.psutil", backend):
+        with patch("core.process_monitor._IS_WINDOWS", False), patch("core.process_monitor.psutil", backend):
             self.assertEqual(scan_process_names(), {"game.exe"})
 
     def test_worker_shutdown(self):
         scanned = threading.Event()
-        with patch("core.process_monitor.scan_process_names", side_effect=lambda: scanned.set() or set()):
+        with patch("core.process_monitor._scan_snapshot", side_effect=lambda: scanned.set() or (set(), None)):
             self.m.start()
             self.m.start()
             try:
